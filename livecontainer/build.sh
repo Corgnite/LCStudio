@@ -11,7 +11,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/.." && pwd)
 UPSTREAM=${LC_UPSTREAM:-https://github.com/LiveContainer/LiveContainer.git}
 REF=${LC_REF:-$(cat "$HERE/UPSTREAM_REF")}
-AGENT=${1:-$ROOT/agent/build/LCStudio.dylib}
+AGENT=$(realpath "${1:-$ROOT/agent/build/LCStudio.dylib}" 2>/dev/null || echo "${1:-$ROOT/agent/build/LCStudio.dylib}")
 WORK=${WORK:-$ROOT/livecontainer/work}
 OUT=$ROOT/livecontainer/dist
 [ -f "$AGENT" ] || make -C "$ROOT/agent"
@@ -35,6 +35,8 @@ $PB -c "Set :CFBundleDisplayName LC Studio" "$APP/Info.plist"
 $PB -c "Set :UIFileSharingEnabled true" "$APP/Info.plist" 2>/dev/null || $PB -c "Add :UIFileSharingEnabled bool true" "$APP/Info.plist"
 $PB -c "Add :LCStudioAgentVersion string $(sed -n 's/.*LCS_AGENT_VERSION "\(.*\)"/\1/p' "$ROOT/agent/src/LCSAgent.h")" "$APP/Info.plist"
 $PB -c "Add :LCStudioUpstreamRef string $REF" "$APP/Info.plist"
+$PB -c "Add :LCStudioBundledAgents array" "$APP/Info.plist"
+$PB -c "Add :LCStudioBundledAgents:0 string Frameworks/LCStudio.dylib" "$APP/Info.plist"
 rm -rf "$WORK/Payload" && mkdir "$WORK/Payload" && cp -R "$APP" "$WORK/Payload/"
 (cd "$WORK" && rm -f "$OUT/LCStudio-LiveContainer-unsigned.ipa" && zip -qry "$OUT/LCStudio-LiveContainer-unsigned.ipa" Payload)
 ls -la "$OUT"

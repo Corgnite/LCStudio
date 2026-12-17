@@ -4,7 +4,7 @@
 #   make package    -> build/LCStudio-tweak.zip (drop-in folder for LiveContainer)
 THEOS ?= $(HOME)/theos
 UNAME := $(shell uname)
-SRC := src/lcs_core.c src/lcs_native.c src/lcs_thunks.S src/LCSAgent.m src/LCSObjC.m
+SRC := src/lcs_core.c src/lcs_native.c src/lcs_thunks.S src/LCSAgent.m src/LCSObjC.m src/LCSDeezAgent.m
 OUT := build/LCStudio.dylib
 VERSION := $(shell sed -n 's/.*LCS_AGENT_VERSION "\(.*\)"/\1/p' src/LCSAgent.h)
 

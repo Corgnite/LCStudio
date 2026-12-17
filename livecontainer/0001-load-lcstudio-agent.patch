@@ -1,5 +1,5 @@
 diff --git a/TweakLoader/TweakLoader.m b/TweakLoader/TweakLoader.m
-index 6a1655a..7487ad7 100644
+index 6a1655a..f18f87f 100644
 --- a/TweakLoader/TweakLoader.m
 +++ b/TweakLoader/TweakLoader.m
 @@ -1,6 +1,7 @@
@@ -10,7 +10,7 @@ index 6a1655a..7487ad7 100644
  #include <objc/runtime.h>
  #import "../LiveContainer/utils.h"
  
-@@ -89,23 +90,45 @@ static void TweakLoaderConstructor() {
+@@ -89,23 +90,51 @@ static void TweakLoaderConstructor() {
      }
      
      NSMutableArray *errors = [NSMutableArray new];
@@ -23,18 +23,24 @@ index 6a1655a..7487ad7 100644
 +        lcMainBundlePath = NSUserDefaults.lcMainBundle.bundlePath.fileSystemRepresentation;
 +    }
 +
-+    // LiveContainer Studio: the LCStudio agent ships inside LiveContainer.app/Frameworks, so it is
-+    // signed together with LiveContainer and needs no JIT-less signing. It is inert until a client
-+    // connects; disable per app with Documents/LCStudio/disabled or the guest setting "LCStudioDisabled".
++    // LiveContainer Studio: agents bundled inside LiveContainer.app (LCStudio, optionally DeezAgent) are
++    // listed in LiveContainer's Info.plist under LCStudioBundledAgents (paths relative to the .app).
++    // They are signed together with LiveContainer, so they need no JIT-less signing, and they load
++    // before any tweak even when the Tweaks folder is empty. Disable per app with the guest setting
++    // "LCStudioDisabled" (or Documents/LCStudio/disabled for the LCStudio agent alone).
 +    if(![NSUserDefaults.guestAppInfo[@"LCStudioDisabled"] boolValue]) {
-+        char agentPath[PATH_MAX];
-+        snprintf(agentPath, sizeof(agentPath), "%s/Frameworks/LCStudio.dylib", lcMainBundlePath);
-+        if(access(agentPath, F_OK) == 0) {
-+            if(dlopen(agentPath, RTLD_LAZY | RTLD_GLOBAL)) {
-+                NSLog(@"Loaded LCStudio agent");
++        NSString *lcAppPath = @(lcMainBundlePath);
++        NSArray *agents = [NSBundle bundleWithPath:lcAppPath].infoDictionary[@"LCStudioBundledAgents"];
++        if(![agents isKindOfClass:NSArray.class]) agents = @[@"Frameworks/LCStudio.dylib"];
++        for(NSString *rel in agents) {
++            if(![rel isKindOfClass:NSString.class] || [rel containsString:@".."]) continue;
++            NSString *agentPath = [lcAppPath stringByAppendingPathComponent:rel];
++            if(access(agentPath.fileSystemRepresentation, F_OK) != 0) continue;
++            if(dlopen(agentPath.fileSystemRepresentation, RTLD_LAZY | RTLD_GLOBAL)) {
++                NSLog(@"Loaded bundled agent %@", rel);
 +            } else {
 +                const char *agentError = dlerror();
-+                [errors addObject:[NSString stringWithFormat:@"LCStudio agent: %s", agentError ? agentError : "unknown error"]];
++                [errors addObject:[NSString stringWithFormat:@"%@: %s", rel.lastPathComponent, agentError ? agentError : "unknown error"]];
 +            }
 +        }
 +    }

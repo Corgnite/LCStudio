@@ -501,6 +501,20 @@ static NSDictionary *LCSDispatch(NSDictionary *req, LCSConn *conn) {
     return @{@"jsonrpc": @"2.0", @"id": rid, @"result": result ?: [NSNull null]};
 }
 
+id LCSCallJSON(NSString *method, NSDictionary *params, NSError **err) {
+    LCSConn *c = [LCSConn new];
+    c.fd = -1;
+    c.authed = YES;
+    NSDictionary *resp = LCSDispatch(@{@"jsonrpc": @"2.0", @"id": @0, @"method": method ?: @"", @"params": params ?: @{}}, c);
+    NSDictionary *e = resp[@"error"];
+    if (e) {
+        if (err) *err = LCSError([e[@"code"] integerValue], @"%@", e[@"message"] ?: @"error");
+        return nil;
+    }
+    id r = resp[@"result"];
+    return r == [NSNull null] ? nil : r;
+}
+
 static void LCSServeConn(LCSConn *c) {
     @autoreleasepool { [c send:@{@"jsonrpc": @"2.0", @"method": @"event", @"params": LCSHello(c)}]; }
     FILE *f = fdopen(c.fd, "r");
@@ -1153,6 +1167,7 @@ static void LCSStart(void) {
         dispatch_resume(d);
         objc_setAssociatedObject(NSProcessInfo.processInfo, &gConns, d, OBJC_ASSOCIATION_RETAIN);
         LCSShowPairing(0);
+        LCSDeezAgentBridgeStart();
     }
 }
 

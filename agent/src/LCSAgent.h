@@ -42,6 +42,11 @@ id LCSConfigValue(NSString *key);
 void LCSRecordEvent(NSMutableDictionary *ev);      // adds seq/time, logs, streams to subscribers
 void LCSBroadcast(NSDictionary *event, BOOL onlyStreaming);
 
+// in-process call (no socket/auth): returns the JSON result or nil + *err
+id LCSCallJSON(NSString *method, NSDictionary *params, NSError **err);
+// LCSDeezAgent.m: register LCStudio as a DeezAgent tool when DeezAgent is loaded
+void LCSDeezAgentBridgeStart(void);
+
 // LCSObjC.m
 void LCSRegisterObjCMethods(void);
 id LCSBoxValue(const char *type, const void *buf, BOOL describe);
