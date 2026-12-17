@@ -1,18 +1,13 @@
 # LCStudio CI — no local Mac/Xcode needed.
 #   test       (ubuntu)  offline analysis tests + agent C-core tests + offline end-to-end demo
 #   agent      (macOS)   LCStudio.dylib (arm64 + arm64e), tweak zip, DemoGame IPAs, demo mod built with Xcode
-#   livecontainer (macOS, manual/tag, best effort) upstream LiveContainer IPA, unsigned
+#   lcstudio-livecontainer (macOS) LC Studio = LiveContainer with the agent built in, unsigned IPA
 name: build
 
 on:
   push:
   pull_request:
   workflow_dispatch:
-    inputs:
-      livecontainer_ref:
-        description: "Also build upstream LiveContainer at this ref (empty = skip)"
-        required: false
-        default: ""
 
 permissions:
   contents: read
@@ -71,34 +66,24 @@ jobs:
             fixtures/demogame/dist/*.ipa
             ${{ runner.temp }}/demo/mods/DemoMod/DemoMod.dylib
 
-  livecontainer:
-    # Optional: LCStudio is a plain tweak and works with the official LiveContainer from SideStore.
-    # This job builds upstream LiveContainer unsigned for people who want everything from CI.
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.livecontainer_ref != ''
+  lcstudio-livecontainer:
+    # "LC Studio": upstream LiveContainer (livecontainer/UPSTREAM_REF) with the agent built in.
     runs-on: macos-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
-        with:
-          repository: LiveContainer/LiveContainer
-          ref: ${{ github.event.inputs.livecontainer_ref }}
-          submodules: recursive
-          path: LiveContainer
-      - name: Select newest Xcode (upstream uses Xcode 27.2)
+      - name: Select newest Xcode
         run: |
           X=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
           sudo xcode-select -s "$X"
           xcodebuild -version
-      - name: Archive (unsigned)
-        working-directory: LiveContainer
-        run: |
-          set -o pipefail
-          xcodebuild archive -archivePath archive -scheme LiveContainer -project LiveContainer.xcodeproj \
-            -sdk iphoneos -arch arm64 -configuration Release \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tail -50
-          mv archive.xcarchive/Products/Applications Payload
-          zip -qr LiveContainer-unsigned.ipa Payload
+      - name: Build agent
+        run: make -C agent
+      - name: Build LC Studio (LiveContainer + LCStudio), unsigned
+        run: livecontainer/build.sh agent/build/LCStudio.dylib
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: LiveContainer-unsigned
-          path: LiveContainer/LiveContainer-unsigned.ipa
+          name: LCStudio-LiveContainer
+          path: |
+            livecontainer/dist/*.ipa
+            livecontainer/work/xcodebuild.log

@@ -1,0 +1,66 @@
+diff --git a/TweakLoader/TweakLoader.m b/TweakLoader/TweakLoader.m
+index 6a1655a..7487ad7 100644
+--- a/TweakLoader/TweakLoader.m
++++ b/TweakLoader/TweakLoader.m
+@@ -1,6 +1,7 @@
+ #import <Foundation/Foundation.h>
+ #import <UIKit/UIKit.h>
+ #include <dlfcn.h>
++#include <unistd.h>
+ #include <objc/runtime.h>
+ #import "../LiveContainer/utils.h"
+ 
+@@ -89,23 +90,45 @@ static void TweakLoaderConstructor() {
+     }
+     
+     NSMutableArray *errors = [NSMutableArray new];
+-    
++
++    const char *lcMainBundlePath;
++    if(NSUserDefaults.isLiveProcess) {
++        lcMainBundlePath = NSUserDefaults.lcMainBundle.bundlePath.stringByDeletingLastPathComponent.stringByDeletingLastPathComponent.fileSystemRepresentation;
++    } else {
++        lcMainBundlePath = NSUserDefaults.lcMainBundle.bundlePath.fileSystemRepresentation;
++    }
++
++    // LiveContainer Studio: the LCStudio agent ships inside LiveContainer.app/Frameworks, so it is
++    // signed together with LiveContainer and needs no JIT-less signing. It is inert until a client
++    // connects; disable per app with Documents/LCStudio/disabled or the guest setting "LCStudioDisabled".
++    if(![NSUserDefaults.guestAppInfo[@"LCStudioDisabled"] boolValue]) {
++        char agentPath[PATH_MAX];
++        snprintf(agentPath, sizeof(agentPath), "%s/Frameworks/LCStudio.dylib", lcMainBundlePath);
++        if(access(agentPath, F_OK) == 0) {
++            if(dlopen(agentPath, RTLD_LAZY | RTLD_GLOBAL)) {
++                NSLog(@"Loaded LCStudio agent");
++            } else {
++                const char *agentError = dlerror();
++                [errors addObject:[NSString stringWithFormat:@"LCStudio agent: %s", agentError ? agentError : "unknown error"]];
++            }
++        }
++    }
++
+     NSArray<NSURL *> *globalTweaks = [NSFileManager.defaultManager contentsOfDirectoryAtURL:[NSURL fileURLWithPath:globalTweakFolder]
+     includingPropertiesForKeys:@[] options:0 error:nil];
+     NSString *tweakFolderName = NSUserDefaults.guestAppInfo[@"LCTweakFolder"];
+     
+     if([globalTweaks count] <= 1 && tweakFolderName.length == 0) {
+-        // nothing to load
++        // nothing else to load
++        if (errors.count > 0) {
++            dispatch_async(dispatch_get_main_queue(), ^{
++                showDlerrAlert([errors componentsJoinedByString:@"\n"]);
++            });
++        }
+         return;
+     }
+ 
+     // Load CydiaSubstrate
+-    const char *lcMainBundlePath;
+-    if(NSUserDefaults.isLiveProcess) {
+-        lcMainBundlePath = NSUserDefaults.lcMainBundle.bundlePath.stringByDeletingLastPathComponent.stringByDeletingLastPathComponent.fileSystemRepresentation;
+-    } else {
+-        lcMainBundlePath = NSUserDefaults.lcMainBundle.bundlePath.fileSystemRepresentation;
+-    }
+     char substratePath[PATH_MAX];
+     snprintf(substratePath, sizeof(substratePath), "%s/Frameworks/CydiaSubstrate.framework/CydiaSubstrate", lcMainBundlePath);
+     dlopen(substratePath, RTLD_LAZY | RTLD_GLOBAL);

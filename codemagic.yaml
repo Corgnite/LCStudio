@@ -24,3 +24,18 @@ workflows:
       - agent/build/DemoMod.dylib
       - agent/build/LCStudio-tweak-*.zip
       - fixtures/demogame/dist/*.ipa
+
+  lcstudio-livecontainer:
+    name: LC Studio (LiveContainer + agent)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+    scripts:
+      - name: Agent
+        script: make -C agent
+      - name: LC Studio IPA (unsigned)
+        script: livecontainer/build.sh agent/build/LCStudio.dylib
+    artifacts:
+      - livecontainer/dist/*.ipa
+      - livecontainer/work/xcodebuild.log
