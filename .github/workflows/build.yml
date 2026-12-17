@@ -1,0 +1,104 @@
+# LCStudio CI — no local Mac/Xcode needed.
+#   test       (ubuntu)  offline analysis tests + agent C-core tests + offline end-to-end demo
+#   agent      (macOS)   LCStudio.dylib (arm64 + arm64e), tweak zip, DemoGame IPAs, demo mod built with Xcode
+#   livecontainer (macOS, manual/tag, best effort) upstream LiveContainer IPA, unsigned
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      livecontainer_ref:
+        description: "Also build upstream LiveContainer at this ref (empty = skip)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install optional capstone (cross-checks the arm64 decoder)
+        run: pip install "capstone>=5"
+      - name: Unit tests (Mach-O, ObjC, signatures, diff, hook re-discovery, client, CLI, agent C core)
+        run: python -m unittest discover -s tests -t . -v
+      - name: Offline end-to-end demo (old IPA -> mod -> new IPA -> diff -> hooks update)
+        run: |
+          git config --global user.name ci && git config --global user.email ci@localhost
+          examples/demo-offline.sh "$RUNNER_TEMP/demo"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: demo-workspace
+          path: |
+            ${{ runner.temp }}/demo/apps
+            ${{ runner.temp }}/demo/mods
+
+  agent:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select newest Xcode
+        run: |
+          X=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$X"
+          xcodebuild -version
+      - name: Build LCStudio.dylib (arm64 + arm64e)
+        run: |
+          make -C agent
+          lipo -info agent/build/LCStudio.dylib
+          make -C agent package
+      - name: Build DemoGame guest IPAs (1.0, 1.1)
+        run: |
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path) CC="$(xcrun -f clang)" LDID=true fixtures/demogame/build-ui.sh
+      - name: Generate + compile the demo mod with Xcode
+        run: |
+          git config --global user.name ci && git config --global user.email ci@localhost
+          examples/demo-offline.sh "$RUNNER_TEMP/demo"
+          lipo -info "$RUNNER_TEMP/demo/mods/DemoMod/DemoMod.dylib"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LCStudio
+          path: |
+            agent/build/LCStudio.dylib
+            agent/build/LCStudio-tweak-*.zip
+            fixtures/demogame/dist/*.ipa
+            ${{ runner.temp }}/demo/mods/DemoMod/DemoMod.dylib
+
+  livecontainer:
+    # Optional: LCStudio is a plain tweak and works with the official LiveContainer from SideStore.
+    # This job builds upstream LiveContainer unsigned for people who want everything from CI.
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.livecontainer_ref != ''
+    runs-on: macos-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: LiveContainer/LiveContainer
+          ref: ${{ github.event.inputs.livecontainer_ref }}
+          submodules: recursive
+          path: LiveContainer
+      - name: Select newest Xcode (upstream uses Xcode 27.2)
+        run: |
+          X=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$X"
+          xcodebuild -version
+      - name: Archive (unsigned)
+        working-directory: LiveContainer
+        run: |
+          set -o pipefail
+          xcodebuild archive -archivePath archive -scheme LiveContainer -project LiveContainer.xcodeproj \
+            -sdk iphoneos -arch arm64 -configuration Release \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tail -50
+          mv archive.xcarchive/Products/Applications Payload
+          zip -qr LiveContainer-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LiveContainer-unsigned
+          path: LiveContainer/LiveContainer-unsigned.ipa

@@ -1,0 +1,8 @@
+agent/build/
+fixtures/demogame/dist/
+tests/.cache/
+cache/
+__pycache__/
+*.pyc
+*.egg-info/
+.DS_Store

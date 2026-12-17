@@ -1,0 +1,26 @@
+# Same builds as .github/workflows/build.yml for Codemagic (GitLab-hosted mirrors).
+workflows:
+  lcstudio:
+    name: LCStudio agent + demo
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      xcode: latest
+    scripts:
+      - name: Agent dylib (arm64 + arm64e)
+        script: |
+          make -C agent && lipo -info agent/build/LCStudio.dylib && make -C agent package
+      - name: Tests
+        script: |
+          python3 -m unittest discover -s tests -t . -v
+      - name: DemoGame IPAs + demo mod
+        script: |
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path) CC="$(xcrun -f clang)" LDID=true fixtures/demogame/build-ui.sh
+          git config --global user.name ci && git config --global user.email ci@localhost
+          examples/demo-offline.sh "$CM_BUILD_DIR/demo"
+          cp "$CM_BUILD_DIR/demo/mods/DemoMod/DemoMod.dylib" agent/build/
+    artifacts:
+      - agent/build/LCStudio.dylib
+      - agent/build/DemoMod.dylib
+      - agent/build/LCStudio-tweak-*.zip
+      - fixtures/demogame/dist/*.ipa

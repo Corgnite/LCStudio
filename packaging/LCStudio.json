@@ -1,0 +1,13 @@
+{
+  "_comment": "Shared defaults for every guest app (per-app overrides: Documents/LCStudio/config.json in the app's data container). Remove 'token' to get a random per-app token.",
+  "port": 7420,
+  "bind": "0.0.0.0",
+  "auth": true,
+  "trust_loopback": true,
+  "pairing_alert": true,
+  "mailbox": true,
+  "allow_write": true,
+  "allow_patch": true,
+  "allow_call": true,
+  "exclude": []
+}

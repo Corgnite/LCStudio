@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lcstudio"
+version = "1.0.0"
+description = "LiveContainer Studio: runtime probe client + offline Mach-O diff, hook re-discovery and mod codegen"
+readme = "README.md"
+license = {text = "AGPL-3.0-or-later"}
+requires-python = ">=3.9"
+dependencies = []
+
+[project.optional-dependencies]
+disasm = ["capstone>=5"]
+
+[project.scripts]
+lcstudio = "lcstudio.cli:main"
+
+[tool.setuptools]
+packages = ["lcstudio"]
+
+[tool.setuptools.package-data]
+lcstudio = ["data/*.h"]
